@@ -5,16 +5,24 @@ import Error from "./components/Error";
 import StartScreen from "./components/StartScreen";
 import { useEffect, useReducer } from "react";
 import Question from "./components/Question";
-import NextQuestion from "./components/NextQuestion";
+import NextButton from "./components/NextButton";
 import Progress from "./components/Progress";
+import FinishedScreen from "./components/FinishScreen";
+import Footer from "./components/Footer";
+import Timer from "./components/Timer";
+
+const SECS_PER_QUESTION = 30
 
 const initialState = {
   questions: [],
 
+  // 'loading' , "error", "ready", "active", 'finished'
   status: "loading",
   index: 0,
   answer: null,
   points: 0,
+  highScore: 0,
+  secondsRemaining: null,
 };
 
 function reducer(state, action) {
@@ -34,6 +42,7 @@ function reducer(state, action) {
       return {
         ...state,
         status: "active",
+        secondsRemaining: state.questions.length * SECS_PER_QUESTION
       };
     case "newAnswer":
       const question = state.questions[state.index];
@@ -46,23 +55,42 @@ function reducer(state, action) {
             : state.points,
       };
     case "nextQuestion":
+      if (state.index === state.questions.length - 1) {
+        return {
+          ...state,
+          status: "finished",
+          highScore:
+            state.points > state.highScore ? state.points : state.highScore,
+        };
+      }
+
       return {
         ...state,
         index: state.index + 1,
         answer: null,
       };
+    case "restart":
+      return {
+        ...initialState,
+        questions: state.questions,
+        status: "ready",
+      };
+    case "tick":
+      return {
+        ...state,
+        secondsRemaining: state.secondsRemaining - 1,
+        status: state.secondsRemaining === 0 ? 'finished' : state.status
+      };
     default:
-      throw new Error("Action not known");
+      throw new Error("Action is unknown");
   }
 }
 
 function App() {
-  const [{ questions, status, index, answer, points }, dispatch] = useReducer(
-    reducer,
-    initialState,
-  );
+  const [{ questions, status, index, answer, points, highScore, secondsRemaining }, dispatch] =
+    useReducer(reducer, initialState);
   const numQuestions = questions.length;
-  const totalPoints = questions.reduce((prev, cur) => prev + cur.points, 0)
+  const totalPoints = questions.reduce((prev, cur) => prev + cur.points, 0);
 
   useEffect(function () {
     fetch("http://localhost:8000/questions")
@@ -93,8 +121,24 @@ function App() {
               dispatch={dispatch}
               answer={answer}
             />
-            <NextQuestion dispatch={dispatch} answer={answer} />
+            <Footer>
+              <Timer dispatch={dispatch} secondsRemaining={secondsRemaining} />
+              <NextButton
+                dispatch={dispatch}
+                answer={answer}
+                index={index}
+                numQuestions={numQuestions}
+              />
+            </Footer>
           </>
+        )}
+        {status === "finished" && (
+          <FinishedScreen
+            points={points}
+            totalPoints={totalPoints}
+            highScore={highScore}
+            dispatch={dispatch}
+          />
         )}
       </Main>
     </div>
